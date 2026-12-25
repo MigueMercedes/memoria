@@ -1,0 +1,50 @@
+# Shared memoria MCP server (mem0 OSS + EmbeddingGemma 2 + local Qdrant) for every coding agent of this user.
+# Qdrant local mode allows ONE process per data dir, so every agent talks to this single
+# process over streamable HTTP on loopback: http://127.0.0.1:8765/mcp
+#
+# Install (this unit assumes the repo is at ~/memoria; edit the two paths under [Service] if not):
+#   cd ~/memoria && uv sync && uv run memoria setup    # downloads both models, creates the data dir
+#   mkdir -p ~/.config/systemd/user
+#   cp systemd/memoria-mcp.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now memoria-mcp.service
+#   journalctl --user -u memoria-mcp -f
+# While it runs, the `memoria` CLI cannot open the store (stop the service first, or use the MCP).
+# Optional, so it also runs without an open session: sudo loginctl enable-linger "$USER"
+
+[Unit]
+Description=memoria MCP server (shared long-term memory, 127.0.0.1:8765)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/memoria
+ExecStart=%h/memoria/.venv/bin/memoria-mcp --http --port 8765
+# Optional settings, one KEY=value per line: MEMORIA_PEOPLE, MEMORIA_AGENT, MEMORIA_SECRETS_FILE...
+EnvironmentFile=-%h/.config/memoria/service.env
+# `memoria setup` already cached both models (~/.cache/huggingface, ~/.cache/fastembed): never reach the Hub at runtime.
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSFORMERS_OFFLINE=1
+Environment=PYTHONUNBUFFERED=1
+# glibc allows up to 8 malloc arenas per core and the HTTP worker threads each take one, which
+# fragments the heap; store calls are serialized by a lock, so two arenas are enough.
+Environment=MALLOC_ARENA_MAX=2
+# ANTHROPIC_API_KEY is read by memoria itself from ~/.config/memoria/secrets.env (only for infer=True adds).
+Restart=on-failure
+RestartSec=5
+# ~1.7-1.8 GB RSS with the embedding model loaded (embedding table kept in bf16, see compact.py); cap it so a leak cannot take the machine down.
+MemoryHigh=3G
+MemoryMax=4G
+Nice=5
+
+# Hardening (user service): read-only home except the data and model caches.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-%h/.local/share/memoria -%h/.cache/huggingface -%h/.cache/fastembed
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

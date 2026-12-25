@@ -1,0 +1,38 @@
+[project]
+name = "memoria"
+version = "0.1.0"
+description = "Personal long-term memory for coding agents: mem0 OSS + local EmbeddingGemma 2 + local Qdrant, exposed as a CLI and an MCP server."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "mem0ai==2.2.1",
+    "anthropic==2.3.0",
+    "qdrant-client==1.20.0",
+    "fastembed==0.9.1",
+    "sentence-transformers==6.2.0",
+    "transformers==5.22.1",
+    "torch==2.15.0",
+    # Needed only because the EmbeddingGemma 2 processor imports its video processor even in text-only mode.
+    "torchvision==0.29.2",
+    "mcp==2.3.0",
+]
+
+[project.scripts]
+memoria = "memoria.cli:main"
+memoria-mcp = "memoria.mcp_server:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+# CPU-only torch: avoids pulling ~4 GB of CUDA wheels. The embedder runs on CPU by design.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
